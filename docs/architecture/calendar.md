@@ -158,13 +158,16 @@ flowchart TD
 - `hide-scrollbar` クラスでスクロールバーを非表示
 - PC（横スクロール余地が無い幅）ではヒートマップ全体がそのまま見えるため、初期スクロール処理は何もしない
 - モバイル（横スクロール余地がある幅）では表示中の year に応じて初期スクロール位置を決める
-  - 現在年: 現在月の列付近（`monthStartCols[currentMonth] * 14 - 4`px）
+  - 現在年: 現在月が画面の右端に来る位置。ここ数か月に書いた日記が最初から見えるようにする
+    - 1〜11月: 翌月の開始列から3列分まで見せる（`max(0, 8 + 14 * monthStartCols[currentMonth + 1] + 40 - clientWidth)`px。`currentMonth` は 0 始まり）。8 は左余白、14 は列の送り、40 は3列分の幅。現在月の全日と翌月のラベルが欠けずに見え、右に続きがあることも伝わる
+    - 式が 0 以下になる年の初めは左端（1月から）
+    - 12月: 右端（`scrollLeft = scrollWidth`）
   - 過去年: 右端（12月、`scrollLeft = scrollWidth`）
   - 未来年: 左端（1月、`scrollLeft = 0`）
 - 現在年・現在月は `toLocalDateString()`（JST）で判定
 - スクロール位置決定ロジックは純粋関数として `app/lib/heatmap-scroll.ts` に切り出してテスト
 - 初期 scrollLeft はヒートマップ scroll コンテナの直下に置いたインライン `<script>` でハイドレーション前に確定させ、左端からのジャンプを抑える。同じ計算は Island の `useEffect` でも行い、年ナビゲーション後の再調整やインラインスクリプト失敗時のフェイルセーフとする
-- インラインスクリプトの計算式は TS 側の純粋関数 `computeInlineScrollLeft` と等価であり、`heatmap-scroll.test.ts` で `computeInitialScrollLeft` との結果一致を assert してズレを検知する
+- インラインスクリプトの計算式は TS 側の純粋関数 `computeInitialScrollLeft` と同じ内容にする。`heatmap-scroll-inline.test.ts` が、配信するスクリプトの文字列そのものを偽の `document` と固定した時計で実行し、書き込まれた `scrollLeft` と `decideScrollTarget` + `computeInitialScrollLeft` の結果の一致を assert してズレを検知する
 
 ## 関連ファイル
 
