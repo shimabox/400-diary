@@ -176,6 +176,7 @@ function HeatmapView({
       currentMonth,
       monthStartCols: cols,
       scrollWidth: el.scrollWidth,
+      clientWidth: el.clientWidth,
     })
   }, [year])
 

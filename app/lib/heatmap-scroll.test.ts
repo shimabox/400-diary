@@ -1,11 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import {
-  computeInitialScrollLeft,
-  computeInlineScrollLeft,
-  decideScrollTarget,
-  HEATMAP_COLUMN_PITCH_PX,
-  HEATMAP_SCROLL_BUFFER_PX,
-} from './heatmap-scroll'
+import { computeInitialScrollLeft, decideScrollTarget } from './heatmap-scroll'
 
 describe('decideScrollTarget', () => {
   test('現在年は currentMonth を返す', () => {
@@ -22,7 +16,10 @@ describe('decideScrollTarget', () => {
 })
 
 describe('computeInitialScrollLeft', () => {
-  const monthStartCols = [0, 5, 9, 13, 17, 22, 26, 31, 35, 39, 44, 48]
+  // 2026年の各月の開始列
+  const monthStartCols = [0, 5, 9, 13, 17, 22, 26, 30, 35, 39, 44, 48]
+  const scrollWidth = 788
+  const clientWidth = 360
 
   test('leftEdge は scrollWidth に関わらず 0 を返す', () => {
     expect(
@@ -30,7 +27,8 @@ describe('computeInitialScrollLeft', () => {
         target: 'leftEdge',
         currentMonth: 6,
         monthStartCols,
-        scrollWidth: 1234,
+        scrollWidth,
+        clientWidth,
       }),
     ).toBe(0)
   })
@@ -41,82 +39,51 @@ describe('computeInitialScrollLeft', () => {
         target: 'rightEdge',
         currentMonth: 0,
         monthStartCols,
-        scrollWidth: 999,
+        scrollWidth,
+        clientWidth,
       }),
-    ).toBe(999)
+    ).toBe(788)
   })
 
-  test('currentMonth で月初列が 0 のときはバッファ分を引いても 0 にクランプされる', () => {
+  test.each([
+    { name: '1月は式が負になるので左端', currentMonth: 0, expected: 0 },
+    { name: '7月は8月の開始列から3列分まで', currentMonth: 6, expected: 108 },
+    { name: '10月は11月の開始列から3列分まで', currentMonth: 9, expected: 304 },
+    { name: '12月は翌月が無いので右端', currentMonth: 11, expected: 788 },
+  ])('currentMonth: $name ($expected)', ({ currentMonth, expected }) => {
     expect(
       computeInitialScrollLeft({
         target: 'currentMonth',
-        currentMonth: 0,
+        currentMonth,
         monthStartCols,
-        scrollWidth: 1000,
+        scrollWidth,
+        clientWidth,
       }),
-    ).toBe(0)
+    ).toBe(expected)
   })
 
-  test('currentMonth で col=17 (5月相当) は 17*14 - 4 = 234 を返す', () => {
+  test('currentMonth は表示幅が狭いほど右へ送る', () => {
     expect(
       computeInitialScrollLeft({
         target: 'currentMonth',
-        currentMonth: 4,
+        currentMonth: 6,
         monthStartCols,
-        scrollWidth: 1000,
+        scrollWidth,
+        clientWidth: 327,
       }),
-    ).toBe(17 * HEATMAP_COLUMN_PITCH_PX - HEATMAP_SCROLL_BUFFER_PX)
+    ).toBe(141)
   })
 
-  test('columnPitchPx と bufferPx の上書きが計算に反映される', () => {
+  test('columnPitchPx の上書きが計算に反映される', () => {
     expect(
       computeInitialScrollLeft({
         target: 'currentMonth',
-        currentMonth: 2,
+        currentMonth: 6,
         monthStartCols,
-        scrollWidth: 1000,
+        scrollWidth,
+        clientWidth: 300,
         columnPitchPx: 10,
-        bufferPx: 0,
       }),
-    ).toBe(9 * 10)
+    ).toBe(8 + 30 * 10 + 40 - 300)
   })
-})
-
-describe('computeInlineScrollLeft', () => {
-  // インラインスクリプトと TS 側 (decideScrollTarget + computeInitialScrollLeft) で
-  // 計算結果がズレないことを担保する等価性テスト。
-  const monthStartCols = [0, 5, 9, 13, 17, 22, 26, 31, 35, 39, 44, 48]
-  const scrollWidth = 1234
-
-  const cases: Array<{
-    name: string
-    year: number
-    currentYear: number
-    currentMonth: number
-  }> = [
-    { name: '同年・1月', year: 2026, currentYear: 2026, currentMonth: 0 },
-    { name: '同年・5月', year: 2026, currentYear: 2026, currentMonth: 4 },
-    { name: '同年・12月', year: 2026, currentYear: 2026, currentMonth: 11 },
-    { name: '過去年', year: 2024, currentYear: 2026, currentMonth: 6 },
-    { name: '未来年', year: 2027, currentYear: 2026, currentMonth: 6 },
-  ]
-
-  for (const c of cases) {
-    test(`${c.name}: TS 側 computeInitialScrollLeft と一致する`, () => {
-      const inline = computeInlineScrollLeft(
-        c.year,
-        c.currentYear,
-        c.currentMonth,
-        monthStartCols,
-        scrollWidth,
-      )
-      const ts = computeInitialScrollLeft({
-        target: decideScrollTarget(c.year, c.currentYear),
-        currentMonth: c.currentMonth,
-        monthStartCols,
-        scrollWidth,
-      })
-      expect(inline).toBe(ts)
-    })
-  }
 })
